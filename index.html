@@ -1,0 +1,1325 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+</head>
+<body>
+<title>ePlan Drawing Reader</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%22-17%20-17%201618%202246%22%3E%3Cpath%20fill%3D%22%231d63c4%22%20fill-rule%3D%22evenodd%22%20d%3D%22M929%2C1146%20906%2C1157%20773%2C1242%20715%2C1276%20692%2C1293%20675%2C1313%20663%2C1336%20655%2C1360%20586%2C1660%20529%2C1884%20508%2C1949%20482%2C2006%20460%2C2043%20427%2C2086%20394%2C2119%20365%2C2142%20332%2C2163%20286%2C2185%20252%2C2197%20209%2C2208%20293%2C2207%20386%2C2199%20454%2C2187%20486%2C2179%20517%2C2169%20547%2C2157%20577%2C2142%20594%2C2132%20625%2C2110%20658%2C2080%20674%2C2062%20695%2C2034%20713%2C2004%20738%2C1950%20755%2C1905%20770%2C1855%20828%2C1603ZM664%2C942%20637%2C954%20562%2C998%20525%2C1014%20504%2C1025%20483%2C1042%20468%2C1062%20460%2C1079%20452%2C1107%20438%2C1206%20400%2C1405%20401%2C1410%20491%2C1352%20568%2C1307%20588%2C1288%20595%2C1278%20603%2C1261%20609%2C1240%20625%2C1144ZM1339%2C3%201303%2C21%20409%2C507%20272%2C586%20219%2C619%20179%2C647%20147%2C677%20127%2C701%20106%2C733%2085%2C777%2075%2C806%2066%2C841%2046%2C962%2033%2C1021%2019%2C1064%203%2C1100%2063%2C1039%20145%2C965%20222%2C903%20310%2C839%20405%2C776%20518%2C707%20642%2C636%20818%2C539%20820%2C541%20686%2C1224%20686%2C1232%20852%2C1129%201124%2C957%201235%2C889%201394%2C796%201481%2C748%201528%2C724%201535%2C717%201541%2C702%201565%2C491%201572%2C447%201580%2C410%201580%2C404%201023%2C738%201021%2C737%201034%2C673%201074%2C500%201095%2C393%201110%2C338%201134%2C275%201164%2C216%201176%2C196%201208%2C150%201255%2C94Z%22/%3E%3C/svg%3E">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<style>
+/* Layout: one working surface. Header bar, tab strip, then a full-height panel per view (drawings get a sidebar + scrolling sheet stack). */
+:root{
+  --bg:#EEF1F4; --surface:#FFFFFF; --sunk:#E4E9EE; --ink:#15202B; --muted:#56636F; --line:#D2D9E0;
+  --accent:#0A58A8; --accent-ink:#FFFFFF; --accent-soft:#E1ECF8;
+  --warn:#8A4B00; --warn-bg:#FFF0D6; --ok:#1B6E3F; --ok-bg:#DFF2E6; --bad:#A3262A; --bad-bg:#FBE3E3;
+  --hit:rgba(255,196,0,.45);
+  --f-sans:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --f-mono:"IBM Plex Mono",ui-monospace,"Cascadia Mono",Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --bg:#0E141A; --surface:#161F28; --sunk:#111920; --ink:#E3E9EF; --muted:#94A2AF; --line:#283440;
+  --accent:#5DA0EC; --accent-ink:#08131F; --accent-soft:#15304C;
+  --warn:#F3B661; --warn-bg:#382810; --ok:#71CC97; --ok-bg:#12301E; --bad:#F08A8D; --bad-bg:#3A1416; --hit:rgba(255,196,0,.35);
+  color-scheme:dark }}
+:root[data-theme="dark"]{
+  --bg:#0E141A; --surface:#161F28; --sunk:#111920; --ink:#E3E9EF; --muted:#94A2AF; --line:#283440;
+  --accent:#5DA0EC; --accent-ink:#08131F; --accent-soft:#15304C;
+  --warn:#F3B661; --warn-bg:#382810; --ok:#71CC97; --ok-bg:#12301E; --bad:#F08A8D; --bad-bg:#3A1416; --hit:rgba(255,196,0,.35);
+  color-scheme:dark }
+[hidden]{display:none!important}
+*,*::before,*::after{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0}
+img{max-width:100%}
+body{background:var(--bg);color:var(--ink);font:14px/1.5 var(--f-sans);display:flex;flex-direction:column}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--surface)}
+button,input,select{font:inherit;color:inherit}
+.mono{font-family:var(--f-mono)}
+.gut{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+
+header.bar{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--surface);border-bottom:1px solid var(--line)}
+.bar-in{display:flex;align-items:center;gap:12px;min-height:52px;padding-block:6px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;letter-spacing:.01em}
+.brand .logo{flex:none;width:20px;height:28px;color:var(--accent)}
+.brand .bn{font-size:15.5px}
+.credit{flex:none;text-align:center;font-size:11.5px;color:var(--muted);padding-block:6px calc(6px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--line);background:var(--surface)}
+.fileinfo{display:flex;align-items:baseline;gap:8px;min-width:0;flex:1}
+.fileinfo b{font-family:var(--f-mono);font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fileinfo span{color:var(--muted);font-size:12.5px;white-space:nowrap}
+.btn{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--surface);border-radius:6px;padding:6px 12px;cursor:pointer;white-space:nowrap}
+.btn:hover{border-color:var(--accent);color:var(--accent)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
+.btn.primary:hover{filter:brightness(1.08);color:var(--accent-ink)}
+.btn:disabled{opacity:.5;cursor:default}
+.btn.sm{padding:3px 9px;font-size:12.5px}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+nav.tabs{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none}
+nav.tabs button{border:0;background:none;padding:10px 14px 9px;border-bottom:2px solid transparent;cursor:pointer;color:var(--muted);font-weight:500;white-space:nowrap}
+nav.tabs button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--accent)}
+nav.tabs button .n{font-family:var(--f-mono);font-size:11.5px;margin-left:6px;padding:1px 6px;border-radius:9px;background:var(--sunk);color:var(--muted)}
+
+main{flex:1;min-height:0;display:flex;flex-direction:column}
+.view{flex:1;min-height:0;overflow:auto}
+.view.pad{padding-block:20px}
+.wrap{max-width:1100px;margin:0 auto;display:flex;flex-direction:column;gap:20px}
+
+/* Landing */
+.landing{flex:1;display:flex;align-items:center;justify-content:center;padding-block:32px}
+.drop{max-width:720px;width:100%;display:flex;flex-direction:column;gap:22px}
+.drop h1{font-size:28px;line-height:1.2;margin:0;text-wrap:balance;font-weight:700}
+.drop p{margin:0;color:var(--muted);max-width:62ch}
+.zone{border:2px dashed var(--line);border-radius:10px;background:var(--surface);padding:36px 20px;display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center;cursor:pointer;transition:border-color .15s,background .15s}
+.zone.over,.zone:hover{border-color:var(--accent);background:var(--accent-soft)}
+.zone .big{font-size:16px;font-weight:600}
+.zone small{color:var(--muted)}
+.gets{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.gets div{border-top:2px solid var(--accent);padding-top:8px}
+.gets b{display:block;font-size:13px}
+.gets span{color:var(--muted);font-size:12.5px}
+.privacy{display:flex;gap:8px;align-items:flex-start;font-size:12.5px;color:var(--muted)}
+
+/* Overview */
+.grid2{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:20px}
+@media (max-width:820px){.grid2{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:18px;min-width:0}
+.panel h2{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 12px;font-weight:600}
+.title-block{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:6px 18px;margin:0}
+.title-block dt{color:var(--muted);font-size:12.5px;padding-top:1px}
+.title-block dd{margin:0;font-family:var(--f-mono);font-size:13px;overflow-wrap:anywhere}
+.projname{font-family:var(--f-mono);font-size:20px;font-weight:500;margin:0 0 4px;overflow-wrap:anywhere}
+.sub{color:var(--muted);margin:0 0 16px}
+.status{display:flex;gap:12px;padding:14px 16px;border-radius:8px;border:1px solid}
+.status.warn{background:var(--warn-bg);border-color:color-mix(in srgb,var(--warn) 35%,transparent);color:var(--ink)}
+.status.ok{background:var(--ok-bg);border-color:color-mix(in srgb,var(--ok) 35%,transparent)}
+.status.mute{background:var(--surface);border-color:var(--line)}
+.status.bad{background:var(--bad-bg);border-color:color-mix(in srgb,var(--bad) 35%,transparent)}
+.status .ic{flex:none;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:13px}
+.status.warn .ic{background:var(--warn);color:var(--warn-bg)}
+.status.ok .ic{background:var(--ok);color:var(--ok-bg)}
+.status.bad .ic{background:var(--bad);color:var(--bad-bg)}
+.status b{display:block;margin-bottom:2px}
+.status p{margin:0;font-size:13.5px}
+.contents{display:flex;flex-direction:column}
+.contents button{display:flex;justify-content:space-between;gap:12px;align-items:center;border:0;border-bottom:1px solid var(--line);background:none;padding:10px 2px;cursor:pointer;text-align:left}
+.contents button:last-child{border-bottom:0}
+.contents button:hover .lbl{color:var(--accent)}
+.contents .lbl{font-weight:500}
+.contents .hint{color:var(--muted);font-size:12.5px;display:block;font-weight:400}
+.contents .cnt{font-family:var(--f-mono);font-size:13px;color:var(--muted);white-space:nowrap}
+.note{font-size:13px;color:var(--muted);margin:0}
+details.props summary{cursor:pointer;font-weight:500}
+.tbl-wrap{overflow:auto;border:1px solid var(--line);border-radius:6px;background:var(--surface)}
+table.t{border-collapse:collapse;width:100%;font-size:13px}
+table.t th,table.t td{padding:6px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+table.t th{position:sticky;top:0;background:var(--sunk);font-weight:600;font-size:12px;color:var(--muted);z-index:1;white-space:nowrap}
+table.t td.num,table.t th.num{text-align:right;font-variant-numeric:tabular-nums;font-family:var(--f-mono)}
+table.t tr:hover td{background:color-mix(in srgb,var(--accent-soft) 50%,transparent)}
+.chip{display:inline-block;font-size:11.5px;font-weight:600;padding:1px 8px;border-radius:10px;white-space:nowrap}
+.chip.ok{background:var(--ok-bg);color:var(--ok)}
+.chip.warn{background:var(--warn-bg);color:var(--warn)}
+.chip.mute{background:var(--sunk);color:var(--muted)}
+.chip.acc{background:var(--accent-soft);color:var(--accent)}
+input.search{border:1px solid var(--line);border-radius:6px;background:var(--surface);padding:7px 10px;width:100%;min-width:0}
+input.search:focus{outline:2px solid var(--accent);outline-offset:-1px;border-color:transparent}
+
+/* Drawings */
+#v-drawings{display:flex;overflow:hidden}
+.side{width:300px;flex:none;border-right:1px solid var(--line);background:var(--surface);display:flex;flex-direction:column;min-height:0}
+.side-sec{padding:12px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:8px}
+.side-sec label{font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:600}
+select.pdfsel{width:100%;border:1px solid var(--line);border-radius:6px;background:var(--surface);padding:6px 8px}
+.pdfmeta{font-size:12px;color:var(--muted);display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.side-scroll{flex:1;overflow:auto;min-height:0}
+.hits,.outline{list-style:none;margin:0;padding:4px 0}
+.hits li button,.outline li button{display:block;width:100%;text-align:left;border:0;background:none;padding:5px 12px;cursor:pointer;font-size:13px}
+.hits li button:hover,.outline li button:hover{background:var(--accent-soft)}
+.hits .pg{font-family:var(--f-mono);font-size:12px;color:var(--accent);margin-right:6px}
+.hits .snip{color:var(--muted)}
+.hits .snip mark{background:var(--hit);color:var(--ink);border-radius:2px}
+.outline .outline{padding-left:12px}
+.osum{cursor:pointer;padding:5px 12px;font-size:13px;font-weight:500}
+.osum:hover{background:var(--accent-soft)}
+.sec-h{padding:10px 12px 2px;font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:600}
+.viewer{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--sunk)}
+.vtools{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--line);background:var(--surface);flex-wrap:wrap}
+.vtools .pgin{width:56px;text-align:center;border:1px solid var(--line);border-radius:6px;padding:3px 4px;background:var(--surface);font-family:var(--f-mono)}
+.vtools .sep{width:1px;height:20px;background:var(--line)}
+.vtools .zoom{font-family:var(--f-mono);font-size:12.5px;min-width:46px;text-align:center;color:var(--muted)}
+.pages{flex:1;overflow:auto;padding:16px;display:flex;flex-direction:column;align-items:center;gap:14px;position:relative}
+.page{position:relative;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.18);flex:none}
+.page canvas{position:absolute;inset:0;width:100%;height:100%}
+.page .plabel{position:absolute;left:0;top:-1px;transform:translateY(-100%);font:11px var(--f-mono);color:var(--muted);padding-bottom:1px}
+.page .lnk{position:absolute;display:block;cursor:pointer;border-radius:2px}
+.page .lnk:hover{background:rgba(10,88,168,.18);outline:1px solid rgba(10,88,168,.6)}
+.page .hl{position:absolute;background:var(--hit);mix-blend-mode:multiply;border-radius:2px;pointer-events:none}
+.page.flash{outline:3px solid var(--accent);outline-offset:3px}
+.empty{color:var(--muted);text-align:center;padding:40px 16px}
+@media (max-width:760px){
+  #v-drawings{flex-direction:column;overflow:auto}
+  .side{width:auto;border-right:0;border-bottom:1px solid var(--line);max-height:42%}
+  .viewer{min-height:70vh}
+}
+
+/* Lists */
+.listbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.listbar .search{max-width:320px}
+.sheets{display:flex;gap:4px;flex-wrap:wrap}
+.sheets button{border:1px solid var(--line);background:var(--surface);border-radius:14px;padding:3px 12px;cursor:pointer;font-size:13px}
+.sheets button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.listtbl{max-height:calc(100vh - 280px);min-height:240px}
+.listtbl td{white-space:pre-wrap;font-family:var(--f-mono);font-size:12.5px}
+
+/* Images */
+.imggrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px}
+.imgcard{border:1px solid var(--line);background:var(--surface);border-radius:8px;overflow:hidden;cursor:pointer;display:flex;flex-direction:column;padding:0;text-align:left}
+.imgcard:hover{border-color:var(--accent)}
+.imgcard .th{aspect-ratio:4/3;background:#fff;display:grid;place-items:center;overflow:hidden;max-width:100%}
+.imgcard .th img{max-width:100%;max-height:100%;object-fit:contain}
+.imgcard .cap{padding:6px 8px;font-size:12px;font-family:var(--f-mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lightbox{position:fixed;inset:0;z-index:20;background:rgba(8,12,16,.86);display:flex;flex-direction:column;padding:calc(env(safe-area-inset-top,0px) + 12px) max(16px,env(safe-area-inset-right,0px)) calc(env(safe-area-inset-bottom,0px) + 12px) max(16px,env(safe-area-inset-left,0px));gap:10px}
+.lightbox .lb-top{display:flex;justify-content:space-between;gap:10px;align-items:center;color:#fff;font-family:var(--f-mono);font-size:13px}
+.lightbox .lb-img{flex:1;min-height:0;display:grid;place-items:center}
+.lightbox img{max-width:100%;max-height:100%;background:#fff}
+
+/* Files */
+.fgroup h3{margin:0 0 8px;font-size:14px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.fgroup p{margin:0 0 8px;font-size:12.5px;color:var(--muted)}
+
+/* Busy + toast */
+.busy{position:fixed;inset:0;z-index:30;background:color-mix(in srgb,var(--bg) 70%,transparent);display:grid;place-items:center}
+.busy div{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:16px 22px;display:flex;gap:12px;align-items:center;box-shadow:0 6px 24px rgba(0,0,0,.15)}
+.spin{width:18px;height:18px;border-radius:50%;border:2px solid var(--line);border-top-color:var(--accent);animation:sp 0.8s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.spin{animation-duration:3s}}
+.toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 18px);transform:translateX(-50%);z-index:40;background:var(--ink);color:var(--bg);padding:9px 16px;border-radius:6px;font-size:13px;max-width:calc(100% - 32px)}
+.err{max-width:720px}
+</style>
+
+<header class="bar gut">
+  <div class="bar-in">
+    <div class="brand">
+      <svg class="logo" viewBox="-17 -17 1618 2246" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M929,1146 906,1157 773,1242 715,1276 692,1293 675,1313 663,1336 655,1360 586,1660 529,1884 508,1949 482,2006 460,2043 427,2086 394,2119 365,2142 332,2163 286,2185 252,2197 209,2208 293,2207 386,2199 454,2187 486,2179 517,2169 547,2157 577,2142 594,2132 625,2110 658,2080 674,2062 695,2034 713,2004 738,1950 755,1905 770,1855 828,1603ZM664,942 637,954 562,998 525,1014 504,1025 483,1042 468,1062 460,1079 452,1107 438,1206 400,1405 401,1410 491,1352 568,1307 588,1288 595,1278 603,1261 609,1240 625,1144ZM1339,3 1303,21 409,507 272,586 219,619 179,647 147,677 127,701 106,733 85,777 75,806 66,841 46,962 33,1021 19,1064 3,1100 63,1039 145,965 222,903 310,839 405,776 518,707 642,636 818,539 820,541 686,1224 686,1232 852,1129 1124,957 1235,889 1394,796 1481,748 1528,724 1535,717 1541,702 1565,491 1572,447 1580,410 1580,404 1023,738 1021,737 1034,673 1074,500 1095,393 1110,338 1134,275 1164,216 1176,196 1208,150 1255,94Z"/></svg>
+      <span class="bn">ePlan Drawing Reader</span>
+    </div>
+    <div class="fileinfo" id="fileinfo" hidden><b id="fi-name"></b><span id="fi-size"></span></div>
+    <div style="display:flex;gap:8px;margin-left:auto">
+      <button class="btn" id="btn-zip" hidden>Download all as .zip</button>
+      <button class="btn primary" id="btn-open">Open .zw1 file</button>
+    </div>
+    <input type="file" id="picker" accept=".zw1,.zw0,.zx1,.zw2,.zw3,.zw4,.zw5,.zw6,.zw7,.zw8,.7z" multiple hidden>
+  </div>
+  <nav class="tabs" id="tabs" role="tablist" hidden></nav>
+</header>
+
+<main id="main">
+  <section class="landing gut" id="landing">
+    <div class="drop">
+      <div>
+        <h1>Open an EPLAN project backup without EPLAN</h1>
+      </div>
+      <p>Choose a <span class="mono">.zw1</span> file to see the project's details, read its drawing PDFs, search for device tags, browse the I/O lists and pictures, and save any file inside it. For a backup split into parts (<span class="mono">.000.zw1</span>, <span class="mono">.001.zw1</span> …), select all the parts together.</p>
+      <div class="zone" id="zone" tabindex="0" role="button" aria-label="Choose a .zw1 file">
+        <svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true"><path d="M20 26V8m0 0l-7 7m7-7l7 7" fill="none" stroke="var(--accent)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M7 25v6a2 2 0 002 2h22a2 2 0 002-2v-6" fill="none" stroke="var(--muted)" stroke-width="2.4" stroke-linecap="round"/></svg>
+        <span class="big">Drop a .zw1 file here, or click to choose one</span>
+        <small>Project backups from EPLAN Electric P8 / Platform</small>
+      </div>
+      <div class="gets">
+        <div><b>Project details</b><span>Job number, customer, editors, dates and the EPLAN version used</span></div>
+        <div><b>Drawings check</b><span>Warns when the PDF inside is older than the last project change</span></div>
+        <div><b>Drawing PDFs</b><span>Search for tags such as -K12, follow cross-references, use bookmarks</span></div>
+        <div><b>Lists and pictures</b><span>I/O lists, attached documents and module pictures</span></div>
+      </div>
+      <div class="privacy"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" style="flex:none;margin-top:2px"><rect x="3" y="7" width="10" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M5.5 7V5a2.5 2.5 0 015 0v2" fill="none" stroke="currentColor" stroke-width="1.5"/></svg><span>The file is opened inside your browser and is never uploaded. Schematics are shown from the PDFs stored in the backup. The live EPLAN database inside needs EPLAN to edit.</span></div>
+    </div>
+  </section>
+
+  <section class="view pad gut" id="v-overview" hidden></section>
+  <section class="view" id="v-drawings" hidden></section>
+  <section class="view pad gut" id="v-lists" hidden></section>
+  <section class="view pad gut" id="v-images" hidden></section>
+  <section class="view pad gut" id="v-files" hidden></section>
+</main>
+
+<footer class="credit gut">Created by Faizal Mansur with AI</footer>
+
+<div class="busy" id="busy" hidden><div><span class="spin"></span><span id="busy-msg">Opening…</span></div></div>
+<div class="toast" id="toast" hidden></div>
+
+<script src="lib/pdf.min.js"></script>
+<script src="lib/xlsx.full.min.js"></script>
+<script>
+/* Minimal 7-Zip reader: headers, LZMA, LZMA2, Copy, BCJ(x86), Delta. Pure JS, no dependencies. */
+var SevenZ = (function () {
+  'use strict';
+
+  /* ---------------- LZMA ---------------- */
+  function RangeDec(buf, pos, end) {
+    this.b = buf; this.p = pos; this.end = end;
+    if (buf[this.p++] !== 0) throw new Error('LZMA: bad range coder start');
+    this.code = 0; this.range = 0xFFFFFFFF;
+    for (var i = 0; i < 4; i++) this.code = ((this.code << 8) | buf[this.p++]) >>> 0;
+  }
+  RangeDec.prototype.bit = function (probs, i) {
+    var p = probs[i], bound = (this.range >>> 11) * p, b;
+    if (this.code < bound) { this.range = bound; probs[i] = p + ((2048 - p) >>> 5); b = 0; }
+    else { this.range -= bound; this.code -= bound; probs[i] = p - (p >>> 5); b = 1; }
+    if (this.range < 16777216) { this.range = (this.range * 256) >>> 0; this.code = ((this.code * 256) + this.b[this.p++]) >>> 0; }
+    return b;
+  };
+  RangeDec.prototype.direct = function (n) {
+    var r = 0;
+    while (n-- > 0) {
+      this.range = this.range >>> 1;
+      var b = 0;
+      if (this.code >= this.range) { this.code -= this.range; b = 1; }
+      r = r * 2 + b;
+      if (this.range < 16777216) { this.range = (this.range * 256) >>> 0; this.code = ((this.code * 256) + this.b[this.p++]) >>> 0; }
+    }
+    return r;
+  };
+  function tree(rc, probs, base, nb) { var m = 1; for (var i = 0; i < nb; i++) m = (m << 1) + rc.bit(probs, base + m); return m - (1 << nb); }
+  function rtree(rc, probs, base, nb) { var m = 1, s = 0; for (var i = 0; i < nb; i++) { var b = rc.bit(probs, base + m); m = (m << 1) + b; s |= b << i; } return s; }
+
+  function LenDec() { this.p = new Uint16Array(2 + 16 * 8 + 16 * 8 + 256); }
+  LenDec.prototype.reset = function () { this.p.fill(1024); };
+  LenDec.prototype.dec = function (rc, ps) {
+    var p = this.p;
+    if (rc.bit(p, 0) === 0) return tree(rc, p, 2 + ps * 8, 3);
+    if (rc.bit(p, 1) === 0) return 8 + tree(rc, p, 130 + ps * 8, 3);
+    return 16 + tree(rc, p, 258, 8);
+  };
+
+  function Lzma() { this.lc = this.lp = this.pb = -1; this.lit = null; }
+  Lzma.prototype.setProps = function (d) {
+    if (d >= 225) throw new Error('LZMA: bad properties');
+    this.lc = d % 9; d = (d / 9) | 0; this.lp = d % 5; this.pb = (d / 5) | 0;
+    this.lit = new Uint16Array(0x300 << (this.lc + this.lp));
+  };
+  Lzma.prototype.resetState = function () {
+    this.lit.fill(1024);
+    this.isMatch = new Uint16Array(192).fill(1024); this.isRep = new Uint16Array(12).fill(1024);
+    this.isG0 = new Uint16Array(12).fill(1024); this.isG1 = new Uint16Array(12).fill(1024);
+    this.isG2 = new Uint16Array(12).fill(1024); this.isRep0L = new Uint16Array(192).fill(1024);
+    this.slot = new Uint16Array(256).fill(1024); this.posd = new Uint16Array(115).fill(1024);
+    this.align = new Uint16Array(16).fill(1024);
+    this.len = new LenDec(); this.len.reset(); this.rlen = new LenDec(); this.rlen.reset();
+    this.state = 0; this.r0 = this.r1 = this.r2 = this.r3 = 0;
+  };
+  /* Decode into out[op .. op+size). dictStart = position of last dictionary reset. Returns new op. */
+  Lzma.prototype.decode = function (rc, out, op, size, dictStart, allowEnd) {
+    var lc = this.lc, lpm = (1 << this.lp) - 1, pbm = (1 << this.pb) - 1, lit = this.lit;
+    var st = this.state, r0 = this.r0, r1 = this.r1, r2 = this.r2, r3 = this.r3;
+    var end = op + size;
+    while (op < end) {
+      var pos = op - dictStart, ps = pos & pbm;
+      if (rc.bit(this.isMatch, (st << 4) + ps) === 0) {
+        var prev = pos > 0 ? out[op - 1] : 0;
+        var base = 0x300 * (((pos & lpm) << lc) + (prev >>> (8 - lc)));
+        var sym = 1;
+        if (st >= 7) {
+          var mb = out[op - r0 - 1];
+          do {
+            var mbit = (mb >>> 7) & 1; mb <<= 1;
+            var b = rc.bit(lit, base + ((1 + mbit) << 8) + sym);
+            sym = (sym << 1) | b;
+            if (mbit !== b) break;
+          } while (sym < 0x100);
+        }
+        while (sym < 0x100) sym = (sym << 1) | rc.bit(lit, base + sym);
+        out[op++] = sym & 0xFF;
+        st = st < 4 ? 0 : (st < 10 ? st - 3 : st - 6);
+        continue;
+      }
+      var len;
+      if (rc.bit(this.isRep, st) !== 0) {
+        if (pos === 0) throw new Error('LZMA: data error');
+        if (rc.bit(this.isG0, st) === 0) {
+          if (rc.bit(this.isRep0L, (st << 4) + ps) === 0) {
+            st = st < 7 ? 9 : 11; out[op] = out[op - r0 - 1]; op++; continue;
+          }
+        } else {
+          var dist;
+          if (rc.bit(this.isG1, st) === 0) dist = r1;
+          else { if (rc.bit(this.isG2, st) === 0) dist = r2; else { dist = r3; r3 = r2; } r2 = r1; }
+          r1 = r0; r0 = dist;
+        }
+        len = this.rlen.dec(rc, ps); st = st < 7 ? 8 : 11;
+      } else {
+        r3 = r2; r2 = r1; r1 = r0;
+        len = this.len.dec(rc, ps); st = st < 7 ? 7 : 10;
+        var ls = len < 3 ? len : 3;
+        var slot = tree(rc, this.slot, ls * 64, 6);
+        if (slot < 4) r0 = slot;
+        else {
+          var nd = (slot >>> 1) - 1, d = (2 | (slot & 1)) * Math.pow(2, nd);
+          if (slot < 14) d += rtree(rc, this.posd, d - slot - 1, nd);
+          else { d += rc.direct(nd - 4) * 16; d += rtree(rc, this.align, 0, 4); }
+          r0 = d;
+          if (r0 === 0xFFFFFFFF) { if (allowEnd) { end = op; break; } throw new Error('LZMA: unexpected end marker'); }
+        }
+      }
+      len += 2;
+      if (r0 >= pos) throw new Error('LZMA: distance beyond dictionary');
+      var src = op - r0 - 1, lim = Math.min(end, op + len);
+      while (op < lim) out[op++] = out[src++];
+    }
+    this.state = st; this.r0 = r0; this.r1 = r1; this.r2 = r2; this.r3 = r3;
+    return op;
+  };
+
+  function lzmaDecode(props, input, outSize) {
+    var out = new Uint8Array(outSize), d = new Lzma();
+    d.setProps(props[0]); d.resetState();
+    var rc = new RangeDec(input, 0, input.length);
+    d.decode(rc, out, 0, outSize, 0, true);
+    return out;
+  }
+
+  function lzma2Decode(props, input, outSize) {
+    var out = new Uint8Array(outSize), d = new Lzma(), ip = 0, op = 0, dictStart = 0, needProps = true;
+    for (;;) {
+      var c = input[ip++];
+      if (c === undefined) throw new Error('LZMA2: truncated input');
+      if (c === 0) break;
+      if (c === 1 || c === 2) {
+        var us = ((input[ip] << 8) | input[ip + 1]) + 1; ip += 2;
+        if (c === 1) dictStart = op;
+        out.set(input.subarray(ip, ip + us), op); ip += us; op += us; continue;
+      }
+      if (c < 0x80) throw new Error('LZMA2: bad control byte');
+      var unp = ((c & 0x1F) * 65536) + ((input[ip] << 8) | input[ip + 1]) + 1;
+      var pk = ((input[ip + 2] << 8) | input[ip + 3]) + 1; ip += 4;
+      var mode = (c >>> 5) & 3;
+      if (mode === 3) dictStart = op;
+      if (mode >= 2) { d.setProps(input[ip++]); needProps = false; }
+      if (needProps) throw new Error('LZMA2: missing properties');
+      if (mode >= 1) d.resetState();
+      var rc = new RangeDec(input, ip, ip + pk);
+      op = d.decode(rc, out, op, unp, dictStart, false);
+      ip += pk;
+    }
+    return op === outSize ? out : out.subarray(0, op);
+  }
+
+  function bcjX86(buf) {
+    var size = buf.length, prevMask = 0, prevPos = -5, i = 0;
+    var MASK = [true, true, true, false, true, false, false, false];
+    var BITS = [0, 1, 2, 2, 3, 3, 3, 3];
+    if (size < 5) return buf;
+    var limit = size - 5;
+    for (; i <= limit; i++) {
+      var b = buf[i];
+      if (b !== 0xE8 && b !== 0xE9) continue;
+      var off = i - prevPos;
+      prevPos = i;
+      if (off > 5) prevMask = 0;
+      else for (var k = 0; k < off; k++) { prevMask &= 0x77; prevMask <<= 1; }
+      var b4 = buf[i + 4];
+      if ((b4 === 0 || b4 === 0xFF) && MASK[(prevMask >>> 1) & 7] && (prevMask >>> 1) < 0x10) {
+        var src = (b4 << 24 | buf[i + 3] << 16 | buf[i + 2] << 8 | buf[i + 1]) >>> 0, dest;
+        for (;;) {
+          dest = (src - (i + 5)) >>> 0;
+          if (prevMask === 0) break;
+          var idx = BITS[prevMask >>> 1] * 8;
+          b4 = (dest >>> (24 - idx)) & 0xFF;
+          if (!(b4 === 0 || b4 === 0xFF)) break;
+          src = (dest ^ ((1 << (32 - idx)) - 1)) >>> 0;
+        }
+        dest = dest & 0x01FFFFFF; if (dest & 0x01000000) dest |= 0xFF000000;
+        buf[i + 1] = dest & 0xFF; buf[i + 2] = (dest >>> 8) & 0xFF; buf[i + 3] = (dest >>> 16) & 0xFF; buf[i + 4] = (dest >>> 24) & 0xFF;
+        i += 4; prevMask = 0;
+      } else {
+        prevMask |= 1;
+        if (b4 === 0 || b4 === 0xFF) prevMask |= 0x10;
+      }
+    }
+    return buf;
+  }
+
+  function deltaDecode(props, buf) {
+    var dist = props[0] + 1;
+    for (var i = dist; i < buf.length; i++) buf[i] = (buf[i] + buf[i - dist]) & 0xFF;
+    return buf;
+  }
+
+  /* ---------------- 7z container ---------------- */
+  function Reader(b, p) { this.b = b; this.p = p || 0; }
+  Reader.prototype.byte = function () { if (this.p >= this.b.length) throw new Error('7z: header truncated'); return this.b[this.p++]; };
+  Reader.prototype.num = function () {
+    var first = this.byte(), mask = 0x80, v = 0;
+    for (var i = 0; i < 8; i++) {
+      if ((first & mask) === 0) { var hi = first & (mask - 1); return v + hi * Math.pow(2, 8 * i); }
+      v += this.byte() * Math.pow(2, 8 * i); mask >>>= 1;
+    }
+    return v;
+  };
+  Reader.prototype.u32 = function () { var b = this.b, p = this.p; this.p += 4; return (b[p] | b[p + 1] << 8 | b[p + 2] << 16 | b[p + 3] << 24) >>> 0; };
+  Reader.prototype.u64 = function () { var lo = this.u32(), hi = this.u32(); return hi * 4294967296 + lo; };
+  Reader.prototype.bits = function (n) { var r = [], m = 0, v = 0; for (var i = 0; i < n; i++) { if (m === 0) { v = this.byte(); m = 0x80; } r.push((v & m) !== 0); m >>>= 1; } return r; };
+  Reader.prototype.defBits = function (n) { var all = this.byte(); if (all) { var r = []; for (var i = 0; i < n; i++) r.push(true); return r; } return this.bits(n); };
+
+  function hex(a) { var s = ''; for (var i = 0; i < a.length; i++) s += (a[i] < 16 ? '0' : '') + a[i].toString(16); return s; }
+
+  function readStreamsInfo(r) {
+    var si = { packPos: 0, packSizes: [], folders: [], subSizes: null, subCount: null, subCrc: null };
+    for (;;) {
+      var t = r.num();
+      if (t === 0) break;
+      if (t === 6) { // PackInfo
+        si.packPos = r.num(); var n = r.num();
+        for (;;) {
+          var tt = r.num(); if (tt === 0) break;
+          if (tt === 9) for (var i = 0; i < n; i++) si.packSizes.push(r.num());
+          else if (tt === 10) { var d = r.defBits(n); for (var j = 0; j < n; j++) if (d[j]) r.u32(); }
+          else throw new Error('7z: unexpected property in PackInfo');
+        }
+      } else if (t === 7) { // UnpackInfo
+        if (r.num() !== 11) throw new Error('7z: expected Folder');
+        var nf = r.num(); if (r.byte() !== 0) throw new Error('7z: external folders not supported');
+        for (var f = 0; f < nf; f++) {
+          var nc = r.num(), coders = [], tin = 0, tout = 0;
+          for (var c = 0; c < nc; c++) {
+            var flag = r.byte(), idl = flag & 15, id = [];
+            for (var k = 0; k < idl; k++) id.push(r.byte());
+            var ni = 1, no = 1;
+            if (flag & 0x10) { ni = r.num(); no = r.num(); }
+            var props = [];
+            if (flag & 0x20) { var ps = r.num(); for (var q = 0; q < ps; q++) props.push(r.byte()); }
+            coders.push({ id: hex(id), nIn: ni, nOut: no, props: props, inBase: tin, outBase: tout });
+            tin += ni; tout += no;
+          }
+          var bp = [];
+          for (var b2 = 0; b2 < tout - 1; b2++) bp.push({ inIdx: r.num(), outIdx: r.num() });
+          var npk = tin - bp.length, packed = [];
+          if (npk === 1) { for (var z = 0; z < tin; z++) if (!bp.some(function (x) { return x.inIdx === z; })) { packed.push(z); break; } }
+          else for (var y = 0; y < npk; y++) packed.push(r.num());
+          si.folders.push({ coders: coders, bindPairs: bp, packed: packed, nOut: tout, unpackSizes: [] });
+        }
+        if (r.num() !== 12) throw new Error('7z: expected CodersUnpackSize');
+        si.folders.forEach(function (fo) { for (var u = 0; u < fo.nOut; u++) fo.unpackSizes.push(r.num()); });
+        for (;;) {
+          var t2 = r.num(); if (t2 === 0) break;
+          if (t2 === 10) { var dd = r.defBits(nf); for (var w = 0; w < nf; w++) if (dd[w]) si.folders[w].crc = r.u32(); }
+          else throw new Error('7z: unexpected property in UnpackInfo');
+        }
+      } else if (t === 8) { // SubStreamsInfo
+        var nfo = si.folders.length, counts = []; for (var a = 0; a < nfo; a++) counts.push(1);
+        var tt3 = r.num();
+        if (tt3 === 13) { for (var a2 = 0; a2 < nfo; a2++) counts[a2] = r.num(); tt3 = r.num(); }
+        var sizes = [];
+        var hasSize = tt3 === 9;
+        for (var a3 = 0; a3 < nfo; a3++) {
+          var cnt = counts[a3]; if (cnt === 0) continue;
+          var sum = 0;
+          for (var s = 1; s < cnt; s++) { var sz = hasSize ? r.num() : 0; sizes.push(sz); sum += sz; }
+          sizes.push(folderSize(si.folders[a3]) - sum);
+        }
+        if (hasSize) tt3 = r.num();
+        while (tt3 !== 0) {
+          if (tt3 === 10) {
+            var nd = 0; for (var a4 = 0; a4 < nfo; a4++) if (!(counts[a4] === 1 && si.folders[a4].crc !== undefined)) nd += counts[a4];
+            var df = r.defBits(nd); for (var a5 = 0; a5 < nd; a5++) if (df[a5]) r.u32();
+          } else throw new Error('7z: unexpected property in SubStreamsInfo');
+          tt3 = r.num();
+        }
+        si.subCount = counts; si.subSizes = sizes;
+      } else throw new Error('7z: unexpected property ' + t);
+    }
+    if (!si.subCount) { si.subCount = si.folders.map(function () { return 1; }); si.subSizes = si.folders.map(folderSize); }
+    return si;
+  }
+
+  function mainOut(fo) {
+    for (var i = 0; i < fo.nOut; i++) if (!fo.bindPairs.some(function (b) { return b.outIdx === i; })) return i;
+    return 0;
+  }
+  function folderSize(fo) { return fo.unpackSizes[mainOut(fo)]; }
+
+  var METHODS = { '00': 'Copy', '21': 'LZMA2', '030101': 'LZMA', '03030103': 'BCJ', '03': 'Delta', '0303011b': 'BCJ2', '030401': 'PPMd', '040108': 'Deflate', '040202': 'BZip2', '06f10701': 'AES-256 (encrypted)' };
+
+  function decodeFolder(buf, base, si, fi) {
+    var fo = si.folders[fi];
+    var off = base + si.packPos; for (var i = 0; i < fi; i++) off += 0; // computed below
+    var packOffsets = [], o = base + si.packPos;
+    for (var p = 0; p < si.packSizes.length; p++) { packOffsets.push(o); o += si.packSizes[p]; }
+    var firstPack = 0; for (var f = 0; f < fi; f++) firstPack += si.folders[f].packed.length;
+    function decOut(outIdx) {
+      var c = null; for (var k = 0; k < fo.coders.length; k++) { var cc = fo.coders[k]; if (outIdx >= cc.outBase && outIdx < cc.outBase + cc.nOut) { c = cc; break; } }
+      if (c.nIn !== 1 || c.nOut !== 1) throw new Error('Compression method ' + (METHODS[c.id] || c.id) + ' is not supported');
+      var inIdx = c.inBase, input;
+      var bp = fo.bindPairs.filter(function (b) { return b.inIdx === inIdx; })[0];
+      if (bp) input = decOut(bp.outIdx);
+      else {
+        var pi = fo.packed.indexOf(inIdx), ps = firstPack + pi;
+        if (packOffsets[ps] + si.packSizes[ps] > buf.length) throw new Error('File is truncated (incomplete upload or missing split part)');
+        input = buf.subarray(packOffsets[ps], packOffsets[ps] + si.packSizes[ps]);
+      }
+      var size = fo.unpackSizes[outIdx], props = c.props;
+      switch (c.id) {
+        case '00': return input.slice(0, size);
+        case '030101': return lzmaDecode(props, input, size);
+        case '21': return lzma2Decode(props, input, size);
+        case '03030103': return bcjX86(input === buf ? input.slice() : (input.buffer === buf.buffer ? input.slice() : input));
+        case '03': return deltaDecode(props, input.buffer === buf.buffer ? input.slice() : input);
+        default: throw new Error('Compression method ' + (METHODS[c.id] || c.id) + ' is not supported');
+      }
+    }
+    return decOut(mainOut(fo));
+  }
+
+  function filetimeToDate(lo, hi) { var ms = (hi * 4294967296 + lo) / 10000 - 11644473600000; return new Date(ms); }
+
+  /* Parse archive. Returns {entries:[{name,size,isDir,mtime,folder,offset}], methods, folders, getFolder(i)} */
+  function open(buf) {
+    var sig = [0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C];
+    for (var i = 0; i < 6; i++) if (buf[i] !== sig[i]) throw new Error('Not a 7-Zip/EPLAN backup archive (signature not found)');
+    var r = new Reader(buf, 12);
+    var nhOff = r.u64(), nhSize = r.u64();
+    var hs = 32 + nhOff;
+    if (hs + nhSize > buf.length) throw new Error('File is truncated: expected ' + (hs + nhSize) + ' bytes, got ' + buf.length + '. Re-copy the file, or select all split parts (.000.zw1, .001.zw1 ...) together.');
+    var hdr = buf.subarray(hs, hs + nhSize);
+    var hr = new Reader(hdr, 0), t = hr.num();
+    var usedMethods = {};
+    while (t === 0x17) { // encoded header
+      var esi = readStreamsInfo(hr);
+      esi.folders.forEach(function (f) { f.coders.forEach(function (c) { usedMethods[METHODS[c.id] || c.id] = 1; }); });
+      hdr = decodeFolder(buf, 32, esi, 0);
+      hr = new Reader(hdr, 0); t = hr.num();
+    }
+    if (t !== 1) throw new Error('7z: bad header');
+    var si = null, files = [];
+    for (;;) {
+      var tt = hr.num(); if (tt === 0) break;
+      if (tt === 2) { for (;;) { var at = hr.num(); if (at === 0) break; hr.p += hr.num(); } }
+      else if (tt === 3) { readStreamsInfo(hr); }
+      else if (tt === 4) { si = readStreamsInfo(hr); }
+      else if (tt === 5) {
+        var n = hr.num(), empty = [], emptyFile = [], names = [], mt = [], attrs = [];
+        for (var q = 0; q < n; q++) { empty.push(false); emptyFile.push(false); }
+        for (;;) {
+          var pt = hr.num(); if (pt === 0) break;
+          var sz = hr.num(), endp = hr.p + sz;
+          if (pt === 14) empty = hr.bits(n);
+          else if (pt === 15) { var ne = empty.filter(Boolean).length; emptyFile = hr.bits(ne); }
+          else if (pt === 17) {
+            if (hr.byte() !== 0) throw new Error('7z: external names not supported');
+            for (var k = 0; k < n; k++) { var s = ''; for (;;) { var ch = hdr[hr.p] | (hdr[hr.p + 1] << 8); hr.p += 2; if (!ch) break; s += String.fromCharCode(ch); } names.push(s); }
+          } else if (pt === 20) {
+            var def = hr.defBits(n); if (hr.byte() !== 0) throw new Error('7z: external times');
+            for (var k2 = 0; k2 < n; k2++) { if (def[k2]) { var lo = hr.u32(), hi = hr.u32(); mt[k2] = filetimeToDate(lo, hi); } }
+          } else if (pt === 21) {
+            var da = hr.defBits(n); if (hr.byte() !== 0) throw new Error('7z: external attrs');
+            for (var k3 = 0; k3 < n; k3++) if (da[k3]) attrs[k3] = hr.u32();
+          }
+          hr.p = endp;
+        }
+        var ei = 0;
+        for (var k4 = 0; k4 < n; k4++) {
+          var isDir = false;
+          if (empty[k4]) { isDir = !emptyFile[ei]; ei++; }
+          if (attrs[k4] !== undefined && (attrs[k4] & 0x10)) isDir = true;
+          files.push({ name: (names[k4] || ('file' + k4)).replace(/\\/g, '/'), empty: empty[k4], isDir: isDir, mtime: mt[k4] || null });
+        }
+      } else throw new Error('7z: unexpected header property ' + tt);
+    }
+    // map files to folders
+    var fi = 0, inFolder = 0, offset = 0, sIdx = 0;
+    if (si) si.folders.forEach(function (f) { f.coders.forEach(function (c) { usedMethods[METHODS[c.id] || c.id] = 1; }); });
+    files.forEach(function (f) {
+      if (f.empty) { f.size = 0; f.folder = -1; return; }
+      while (si.subCount[fi] === 0 || inFolder >= si.subCount[fi]) { fi++; inFolder = 0; offset = 0; }
+      f.folder = fi; f.offset = offset; f.size = si.subSizes[sIdx++]; offset += f.size; inFolder++;
+    });
+    var cache = {};
+    return {
+      entries: files,
+      methods: Object.keys(usedMethods),
+      folderCount: si ? si.folders.length : 0,
+      folderSize: function (i) { return folderSize(si.folders[i]); },
+      read: function (entry) {
+        if (entry.folder < 0) return new Uint8Array(0);
+        if (!cache[entry.folder]) cache[entry.folder] = decodeFolder(buf, 32, si, entry.folder);
+        return cache[entry.folder].subarray(entry.offset, entry.offset + entry.size);
+      },
+      decodeAll: function () { for (var i = 0; i < (si ? si.folders.length : 0); i++) if (!cache[i]) cache[i] = decodeFolder(buf, 32, si, i); }
+    };
+  }
+
+  return { open: open };
+})();
+
+
+</script>
+<script>
+(function(){
+'use strict';
+var $ = function(s){ return document.querySelector(s); };
+function el(tag, attrs, kids){
+  var e = document.createElement(tag);
+  if (attrs) for (var k in attrs){ var v = attrs[k]; if (v == null) continue;
+    if (k === 'text') e.textContent = v; else if (k === 'html') e.innerHTML = v;
+    else if (k === 'class') e.className = v; else if (k.slice(0,2) === 'on') e.addEventListener(k.slice(2), v);
+    else e.setAttribute(k, v); }
+  (kids || []).forEach(function(c){ if (c != null) e.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); });
+  return e;
+}
+function esc(s){ return String(s).replace(/[&<>"]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
+function tick(){ return new Promise(function(r){ setTimeout(r, 16); }); }
+function fmtSize(n){ if (n < 1024) return n + ' B'; if (n < 1048576) return (n/1024).toFixed(1) + ' KB'; return (n/1048576).toFixed(1) + ' MB'; }
+var DF = new Intl.DateTimeFormat(undefined, { day:'numeric', month:'short', year:'numeric' });
+var DTF = new Intl.DateTimeFormat(undefined, { day:'numeric', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit' });
+function fmtDate(d){ return d ? DF.format(d) : '—'; }
+function fmtDT(d){ return d ? DTF.format(d) : '—'; }
+function ext(n){ var i = n.lastIndexOf('.'); return i < 0 ? '' : n.slice(i+1).toLowerCase(); }
+function base(n){ return n.split('/').pop(); }
+function busy(msg){ $('#busy-msg').textContent = msg; $('#busy').hidden = false; return tick().then(tick); }
+function done(){ $('#busy').hidden = true; }
+var toastT;
+function toast(msg){ var t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(function(){ t.hidden = true; }, 3800); }
+
+/* ---------- saving files ---------- */
+var SAVE_OK = 'gif png jpg jpeg webp mp4 webm txt json md docx pptx epub csv ttf html svg pdf xlsx zip'.split(' ');
+var dlCap = null, dlReady = (window.claude && window.claude.use) ? window.claude.use('downloads').then(function(d){ dlCap = d; }).catch(function(){}) : Promise.resolve();
+var inViewer = !!(window.claude && window.claude.use);
+function saveBlob(name, data){
+  return dlReady.then(function(){
+    if (dlCap){
+      var e = ext(name), payload = data;
+      if (SAVE_OK.indexOf(e) < 0){ payload = zipFiles([{ name: name, data: data instanceof Uint8Array ? data : null }]); name = name + '.zip'; }
+      var blob = payload instanceof Blob ? payload : new Blob([payload]);
+      return dlCap.save({ filename: name, data: blob }).then(function(){ toast('Saved ' + name); }, function(err){
+        if (err && err.code === 'declined') return;
+        toast(err && err.code === 'rate_limited' ? 'Another save is waiting for your answer.' : 'This view cannot save files (' + ((err && err.code) || 'error') + ').');
+      });
+    }
+    if (inViewer){ toast('Saving files is not available in this view.'); return; }
+    var b = data instanceof Blob ? data : new Blob([data]);
+    var u = URL.createObjectURL(b), a = el('a', { href: u, download: name });
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(function(){ URL.revokeObjectURL(u); }, 30000);
+  });
+}
+
+/* ---------- ZIP (store) ---------- */
+var CRC = (function(){ var t = new Uint32Array(256); for (var n = 0; n < 256; n++){ var c = n; for (var k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32(d){ var c = 0xFFFFFFFF; for (var i = 0; i < d.length; i++) c = CRC[(c ^ d[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+function zipFiles(list){ // list: [{name, data:Uint8Array, mtime?}]
+  var parts = [], central = [], off = 0, enc = new TextEncoder();
+  list.forEach(function(f){
+    var nm = enc.encode(f.name), d = f.data || new Uint8Array(0), crc = crc32(d), dt = f.mtime || new Date();
+    var time = (dt.getHours() << 11) | (dt.getMinutes() << 5) | (dt.getSeconds() >> 1);
+    var date = ((Math.max(1980, dt.getFullYear()) - 1980) << 9) | ((dt.getMonth() + 1) << 5) | dt.getDate();
+    var h = new DataView(new ArrayBuffer(30));
+    h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(8, 0, true);
+    h.setUint16(10, time, true); h.setUint16(12, date, true); h.setUint32(14, crc, true); h.setUint32(18, d.length, true); h.setUint32(22, d.length, true);
+    h.setUint16(26, nm.length, true); h.setUint16(28, 0, true);
+    parts.push(h.buffer, nm, d);
+    var c = new DataView(new ArrayBuffer(46));
+    c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true); c.setUint16(10, 0, true);
+    c.setUint16(12, time, true); c.setUint16(14, date, true); c.setUint32(16, crc, true); c.setUint32(20, d.length, true); c.setUint32(24, d.length, true);
+    c.setUint16(28, nm.length, true); c.setUint32(42, off, true);
+    central.push(c.buffer, nm);
+    off += 30 + nm.length + d.length;
+  });
+  var csize = central.reduce(function(s, b){ return s + b.byteLength; }, 0);
+  var e = new DataView(new ArrayBuffer(22));
+  e.setUint32(0, 0x06054b50, true); e.setUint16(8, list.length, true); e.setUint16(10, list.length, true); e.setUint32(12, csize, true); e.setUint32(16, off, true);
+  return new Blob(parts.concat(central, [e.buffer]), { type: 'application/zip' });
+}
+
+/* ---------- state ---------- */
+var S = null; // {arc, fileName, total, files, props, info, pdfs, lists, images, groups}
+var urls = [];
+function blobUrl(entry, type){ var u = URL.createObjectURL(new Blob([S.arc.read(entry)], type ? { type: type } : undefined)); urls.push(u); return u; }
+
+/* ---------- multi-language EPLAN values ---------- */
+function ml(v){
+  if (!/^[a-z?]{2}_[A-Z?]{2}@/.test(v)) return v;
+  var parts = v.split(/;(?=[a-z?]{2}_[A-Z?]{2}@|$)/).filter(Boolean).map(function(p){ var i = p.indexOf('@'); return [p.slice(0, i), p.slice(i + 1)]; });
+  var pick = parts.filter(function(p){ return p[0] === 'en_US'; })[0] || parts.filter(function(p){ return p[0] === '??_??'; })[0] || parts[0];
+  return pick ? pick[1].trim() : v;
+}
+
+/* ---------- load ---------- */
+var picker = $('#picker');
+$('#btn-open').addEventListener('click', function(){ picker.click(); });
+$('#zone').addEventListener('click', function(){ picker.click(); });
+$('#zone').addEventListener('keydown', function(e){ if (e.key === 'Enter' || e.key === ' '){ e.preventDefault(); picker.click(); } });
+picker.addEventListener('change', function(){ if (picker.files.length) loadFiles(picker.files); picker.value = ''; });
+['dragover','dragenter'].forEach(function(t){ document.addEventListener(t, function(e){ e.preventDefault(); $('#zone').classList.add('over'); }); });
+['dragleave','drop'].forEach(function(t){ document.addEventListener(t, function(e){ e.preventDefault(); if (t === 'drop' || e.target === document.documentElement) $('#zone').classList.remove('over'); }); });
+document.addEventListener('drop', function(e){ if (e.dataTransfer && e.dataTransfer.files.length) loadFiles(e.dataTransfer.files); });
+
+function showLoadError(msg){
+  done();
+  var land = $('#landing'); land.hidden = false;
+  var old = land.querySelector('.status'); if (old) old.remove();
+  land.querySelector('.drop').insertBefore(el('div', { class: 'status bad err', role: 'alert' }, [
+    el('span', { class: 'ic', text: '!' }), el('div', {}, [ el('b', { text: 'This file could not be opened' }), el('p', { text: msg }) ]) ]), land.querySelector('.zone'));
+}
+
+function loadFiles(fileList){
+  var files = Array.prototype.slice.call(fileList).sort(function(a, b){ return a.name.localeCompare(b.name); });
+  var total = files.reduce(function(s, f){ return s + f.size; }, 0);
+  busy('Reading ' + (files.length > 1 ? files.length + ' parts' : files[0].name) + '…')
+  .then(function(){ return Promise.all(files.map(function(f){ return f.arrayBuffer(); })); })
+  .then(function(bufs){
+    var buf = new Uint8Array(total), o = 0;
+    bufs.forEach(function(b){ buf.set(new Uint8Array(b), o); o += b.byteLength; });
+    var arc;
+    try { arc = SevenZ.open(buf); } catch (e){ showLoadError(e.message); return; }
+    return analyse(arc, files[0].name.replace(/\.000(\.zw\d)$/i, '$1'), total);
+  })
+  .catch(function(e){ console.error(e); showLoadError(e.message || String(e)); });
+}
+
+function category(n){
+  var l = n.toLowerCase(), e = ext(l);
+  if (/(^|\/)thumbs\.db$/.test(l)) return 'other';
+  if (l === 'projectinfo.xml' || l === '_elkfile.elk' || l === '_comment.txt') return 'info';
+  if (/\.sdb\//.test(l) || /\.slk$/.test(l)) return 'symbols';
+  if (/\.fdb\//.test(l) || /\.flk$/.test(l)) return 'fctdef';
+  if (/\.xdb\//.test(l)) return 'settings';
+  if (/^images\//.test(l)) return 'images';
+  if (/^doc\//.test(l)) return 'docs';
+  if (e === 'eod' || e === 'eox' || e === 'mdb') return 'db';
+  if (['pdf','xls','xlsx','xlsm','csv','doc','docx','txt','dwg','dxf'].indexOf(e) >= 0) return 'docs';
+  if (['bmp','jpg','jpeg','png','gif','tif','tiff','webp','svg','emf','wmf'].indexOf(e) >= 0) return 'images';
+  return 'other';
+}
+var GROUPS = [
+  { id: 'docs', label: 'Attached documents', hint: 'Drawing PDFs, lists and other documents stored with the project.', open: true },
+  { id: 'images', label: 'Images', hint: 'Pictures placed on drawing pages.', open: true },
+  { id: 'info', label: 'Project information', hint: 'Plain-text summary files written by EPLAN.', open: true },
+  { id: 'db', label: 'Project database', hint: 'The live schematic data: pages, devices, connections, PLC, parts. EPLAN format, needs EPLAN to read.', open: false },
+  { id: 'symbols', label: 'Symbol libraries', hint: 'EPLAN symbol libraries used by the project. Needs EPLAN.', open: false },
+  { id: 'fctdef', label: 'Function definitions', hint: 'EPLAN function definition library. Needs EPLAN.', open: false },
+  { id: 'settings', label: 'Project settings', hint: 'EPLAN project settings. Needs EPLAN.', open: false },
+  { id: 'other', label: 'Other files', hint: '', open: false }
+];
+
+function readText(entry){
+  var b = S.arc.read(entry);
+  if (b[0] === 0xFF && b[1] === 0xFE) return new TextDecoder('utf-16le').decode(b.subarray(2));
+  if (b[0] === 0xFE && b[1] === 0xFF) return new TextDecoder('utf-16be').decode(b.subarray(2));
+  return new TextDecoder('utf-8').decode(b);
+}
+
+function pdfMeta(entry){
+  var b = S.arc.read(entry), n = b.length;
+  // EPLAN writes an uncompressed Info dictionary; scan the tail first, then the whole file.
+  function scan(sub){
+    var s = new TextDecoder('latin1').decode(sub), m = {};
+    function g(k){ var r = new RegExp('/' + k + '\\s*\\(((?:\\\\.|[^\\\\)])*)\\)'); var x = r.exec(s); return x ? x[1].replace(/\\(.)/g, '$1') : null; }
+    m.projectName = g('ProjectName'); m.projMod = g('ProjectModificationDateTime'); m.created = g('CreationDate'); m.title = g('Title'); m.author = g('Author'); m.creator = g('Creator');
+    var pc = s.match(/\/Type\s*\/Pages\b[^>]*?\/Count\s+(\d+)/); m.pages = pc ? +pc[1] : null;
+    return m;
+  }
+  var m = scan(b.subarray(Math.max(0, n - 200000)));
+  if (!m.projectName && !m.created) m = scan(b);
+  function pdfDate(d){ if (!d) return null; var x = /D:(\d{4})(\d\d)(\d\d)(\d\d)?(\d\d)?(\d\d)?([+\-Z])?(\d\d)?'?(\d\d)?/.exec(d); if (!x) return null;
+    var t = Date.UTC(+x[1], +x[2] - 1, +x[3], +(x[4] || 0), +(x[5] || 0), +(x[6] || 0));
+    if (x[7] === '+' || x[7] === '-'){ var off = (+(x[8] || 0) * 60 + +(x[9] || 0)) * 60000; t += x[7] === '+' ? -off : off; }
+    return new Date(t); }
+  return { projectName: m.projectName, title: m.title, author: m.author, creator: m.creator,
+    projMod: m.projMod ? new Date(m.projMod) : null, created: pdfDate(m.created), pages: m.pages };
+}
+
+function analyse(arc, fileName, total){
+  return busy('Unpacking project…').then(function(){
+    S = { arc: arc, fileName: fileName, total: total, files: [], props: [], info: {}, pdfs: [], lists: [], images: [], cache: {} };
+    arc.entries.forEach(function(e){ if (!e.isDir){ e.cat = category(e.name); S.files.push(e); } });
+    // project info
+    var pi = S.files.filter(function(e){ return e.name.toLowerCase() === 'projectinfo.xml'; })[0];
+    if (pi){
+      try {
+        var doc = new DOMParser().parseFromString(readText(pi), 'application/xml');
+        Array.prototype.forEach.call(doc.getElementsByTagName('Property'), function(p){
+          var raw = p.textContent, type = p.getAttribute('type'), id = p.getAttribute('id'), val = raw;
+          if (type === '14' && /^\d+$/.test(raw) && +raw > 0) val = new Date(+raw * 1000);
+          else val = ml(raw);
+          S.props.push({ id: id, name: p.getAttribute('name'), val: val });
+          if (!(id in S.info) && raw !== '') S.info[id] = val;
+        });
+      } catch (e){ console.warn(e); }
+    }
+    var full = S.info['10009'] || '';
+    S.projectName = full ? full.split(/[\\/]/).pop().replace(/\.el[a-z]$/i, '') : fileName.replace(/\.(zw1|7z)$/i, '');
+    // classify
+    S.files.forEach(function(e){
+      var x = ext(e.name);
+      if (x === 'pdf') S.pdfs.push({ entry: e });
+      else if (['xls','xlsx','xlsm','csv','ods'].indexOf(x) >= 0) S.lists.push(e);
+      else if (['bmp','jpg','jpeg','png','gif','webp','svg'].indexOf(x) >= 0) S.images.push(e);
+    });
+    S.pdfsReady = !S.pdfs.length;
+    renderAll();
+    done();
+    if (!S.pdfsReady) checkPdfs(S);
+  });
+}
+function checkPdfs(st){
+  var i = 0;
+  (function next(){
+    if (S !== st) return;
+    if (i < st.pdfs.length){
+      var p = st.pdfs[i++], m = pdfMeta(p.entry);
+      for (var k in m) p[k] = m[k];
+      return void setTimeout(next, 0);
+    }
+    var pn = st.projectName.toLowerCase();
+    st.pdfs.forEach(function(p){
+      var q = (p.projectName || '').toLowerCase();
+      p.sameProject = !!q && (pn.indexOf(q) === 0 || q.indexOf(pn) === 0);
+      p.ref = p.projMod || p.created || p.entry.mtime;
+    });
+    st.pdfs.sort(function(a, b){ return (b.sameProject - a.sameProject) || ((b.ref || 0) - (a.ref || 0)); });
+    if (st.pdfs.length && st.pdfs[0].sameProject) st.pdfs[0].newest = true;
+    st.pdfsReady = true;
+    if (rendered.overview) renderOverview();
+    if (curTab === 'drawings') { rendered.drawings = true; renderDrawings(); }
+  })();
+}
+
+/* ---------- tabs ---------- */
+var TABS = [
+  { id: 'overview', label: 'Overview' },
+  { id: 'drawings', label: 'Drawings', count: function(){ return S.pdfs.length; } },
+  { id: 'lists', label: 'Lists', count: function(){ return S.lists.length; } },
+  { id: 'images', label: 'Images', count: function(){ return S.images.length; } },
+  { id: 'files', label: 'All files', count: function(){ return S.files.length; } }
+];
+var rendered = {};
+function renderAll(){
+  urls.forEach(URL.revokeObjectURL); urls = []; rendered = {};
+  killDoc(); pdfState.doc = null;
+  $('#landing').hidden = true;
+  $('#fileinfo').hidden = false; $('#fi-name').textContent = S.fileName; $('#fi-size').textContent = fmtSize(S.total) + ' · ' + S.files.length + ' files';
+  $('#btn-zip').hidden = false; $('#btn-open').textContent = 'Open another file';
+  var nav = $('#tabs'); nav.innerHTML = ''; nav.hidden = false; nav.classList.add('gut');
+  TABS.forEach(function(t){
+    var b = el('button', { role: 'tab', 'data-tab': t.id, onclick: function(){ show(t.id); } }, [ t.label ]);
+    if (t.count) b.appendChild(el('span', { class: 'n', text: String(t.count()) }));
+    nav.appendChild(b);
+  });
+  show('overview');
+}
+var curTab = null;
+function show(id){
+  curTab = id;
+  TABS.forEach(function(t){ $('#v-' + t.id).hidden = t.id !== id; });
+  Array.prototype.forEach.call(document.querySelectorAll('#tabs button'), function(b){ b.setAttribute('aria-selected', b.getAttribute('data-tab') === id ? 'true' : 'false'); });
+  if (id === 'drawings' && !S.pdfsReady){ rendered.drawings = false; $('#v-drawings').innerHTML = ''; $('#v-drawings').appendChild(el('div', { class: 'empty', style: 'flex:1' }, [ el('span', { class: 'spin', style: 'display:inline-block;vertical-align:middle;margin-right:10px' }), 'Preparing ' + S.pdfs.length + ' drawing sets…' ])); return; }
+  if (!rendered[id]){ rendered[id] = true; ({ overview: renderOverview, drawings: renderDrawings, lists: renderLists, images: renderImages, files: renderFiles })[id](); }
+  if (id === 'drawings' && pdfState.pending){ var p = pdfState.pending; pdfState.pending = null; p(); }
+}
+
+/* ---------- overview ---------- */
+function freshness(){
+  var projMod = S.info['10023'] instanceof Date ? S.info['10023'] : null;
+  var best = S.pdfs.filter(function(p){ return p.sameProject; })[0];
+  if (!S.pdfsReady) return { cls: 'mute', ic: '', t: 'Checking drawing dates…', p: 'Comparing the ' + S.pdfs.length + ' PDFs with the last project change. The rest of the backup is ready to use.' };
+  if (!S.pdfs.length) return { cls: 'bad', ic: '!', t: 'No drawing PDF in this backup', p: 'The schematics exist only in the EPLAN database. Ask the drawing owner to export a PDF and include it in the backup.' };
+  if (!best) return { cls: 'warn', ic: '!', t: 'The PDFs belong to a different project', p: 'None of the ' + S.pdfs.length + ' PDFs was exported from ' + S.projectName + '. They may be older source drawings. Ask for a PDF export of this project.' };
+  var ref = best.projMod || best.created;
+  if (!projMod || !ref) return { cls: 'warn', ic: '?', t: 'Drawing date could not be checked', p: 'Compare the PDF title block with the project modification date before relying on it.' };
+  var days = Math.round((projMod - ref) / 86400000);
+  var who = S.info['10022'] ? ' Last editor: ' + S.info['10022'] + '.' : '';
+  if (days > 1) return { cls: 'warn', ic: '!', t: 'Drawings may be out of date', p: 'The project was last changed on ' + fmtDate(projMod) + ', but the newest PDF (' + base(best.entry.name) + ') shows the project as it was on ' + fmtDate(ref) + ', ' + days + ' days earlier. Ask for a new PDF export before using it for modifications.' + who };
+  return { cls: 'ok', ic: '✓', t: 'Drawings match the latest project state', p: base(best.entry.name) + ' was exported from the project as last changed on ' + fmtDate(projMod) + '.' };
+}
+function renderOverview(){
+  var v = $('#v-overview'); v.innerHTML = '';
+  var I = S.info, f = freshness();
+  var rows = [
+    ['Job number', I['10013']], ['Customer', I['10015']], ['Machine / type', I['10031']], ['Scope', I['10033']],
+    ['Control system', I['10030']], ['Power supply', I['10039']], ['Control voltage', I['10041']],
+    ['Responsible', I['10025']], ['Created', I['10021'] instanceof Date ? fmtDT(I['10021']) + (I['10020'] ? ' by ' + I['10020'] : '') : I['10020']],
+    ['Last changed', I['10023'] instanceof Date ? fmtDT(I['10023']) + (I['10022'] ? ' by ' + I['10022'] : '') : I['10022']],
+    ['EPLAN version', I['10043'] ? I['10043'] + (I['10044'] ? ' (build ' + I['10044'] + ')' : '') : null],
+    ['Saved at', I['10009'] ? String(I['10009']) : null]
+  ].filter(function(r){ return r[1] != null && r[1] !== ''; });
+  var dl = el('dl', { class: 'title-block' });
+  rows.forEach(function(r){ dl.appendChild(el('dt', { text: r[0] })); dl.appendChild(el('dd', { text: String(r[1]) })); });
+  if (!rows.length) dl.appendChild(el('dd', { text: 'No ProjectInfo.xml found in this backup.' }));
+
+  var left = el('div', { class: 'panel' }, [
+    el('h2', { text: 'Project' }), el('p', { class: 'projname', text: S.projectName }),
+    el('p', { class: 'sub', text: I['10043'] ? 'Restoring this backup in EPLAN needs version ' + I['10043'] + ' or newer.' : 'EPLAN project backup' }), dl ]);
+
+  var c = el('div', { class: 'contents' });
+  function crow(tab, lbl, hint, cnt){ c.appendChild(el('button', { onclick: function(){ show(tab); } }, [ el('span', {}, [ el('span', { class: 'lbl', text: lbl }), el('span', { class: 'hint', text: hint }) ]), el('span', { class: 'cnt', text: cnt }) ])); }
+  var dbCount = S.files.filter(function(e){ return ['db','symbols','fctdef','settings'].indexOf(e.cat) >= 0; }).length;
+  crow('drawings', 'Drawing PDFs', S.pdfs.length ? (S.pdfsReady && S.pdfs[0].pages ? S.pdfs[0].pages + ' pages in the newest set' : 'Searchable drawing sets') : 'None stored', String(S.pdfs.length));
+  crow('lists', 'Lists and spreadsheets', S.lists.length ? S.lists.map(function(e){ return base(e.name); }).slice(0, 2).join(', ') : 'None stored', String(S.lists.length));
+  crow('images', 'Images', 'Module and detail pictures', String(S.images.length));
+  crow('files', 'EPLAN database files', 'Needs EPLAN to open', String(dbCount));
+  var right = el('div', { class: 'panel' }, [ el('h2', { text: 'Inside this backup' }), c ]);
+
+  var st = el('div', { class: 'status ' + f.cls }, [ f.cls === 'mute' ? el('span', { class: 'spin', style: 'flex:none;margin-top:2px' }) : el('span', { class: 'ic', text: f.ic }), el('div', {}, [ el('b', { text: f.t }), el('p', { text: f.p }) ]) ]);
+
+  var filt = el('input', { class: 'search', type: 'search', id: 'prop-filter', placeholder: 'Filter properties', 'aria-label': 'Filter properties' });
+  var tb = el('tbody');
+  function fillProps(){
+    var q = filt.value.trim().toLowerCase(); tb.innerHTML = '';
+    S.props.forEach(function(p){
+      var val = p.val instanceof Date ? fmtDT(p.val) : String(p.val);
+      if (val === '' ) return;
+      if (q && (p.name + ' ' + val + ' ' + p.id).toLowerCase().indexOf(q) < 0) return;
+      tb.appendChild(el('tr', {}, [ el('td', { class: 'num', text: p.id }), el('td', { text: p.name }), el('td', { class: 'mono', text: val.replace(/\t/g, ' ⇥ ') }) ]));
+    });
+  }
+  filt.addEventListener('input', fillProps); fillProps();
+  var det = el('details', { class: 'panel props' }, [ el('summary', { text: 'All project properties (' + S.props.filter(function(p){ return String(p.val) !== ''; }).length + ')' }),
+    el('div', { style: 'display:flex;flex-direction:column;gap:10px;margin-top:12px' }, [ filt, el('div', { class: 'tbl-wrap', style: 'max-height:420px' }, [ el('table', { class: 't' }, [ el('thead', {}, [ el('tr', {}, [ el('th', { class: 'num', text: 'ID' }), el('th', { text: 'Property' }), el('th', { text: 'Value' }) ]) ]), tb ]) ]) ]) ]);
+
+  v.appendChild(el('div', { class: 'wrap' }, [ st, el('div', { class: 'grid2' }, [ left, right ]), det ]));
+}
+
+/* ---------- drawings (pdf.js) ---------- */
+var pdfState = { doc: null, scale: 1, base: [], pageEls: [], text: null, cur: null, history: [], obs: null, rendering: {} };
+function killDoc(){ try { var d = pdfState.doc; if (!d) return; if (d.loadingTask && d.loadingTask.destroy) d.loadingTask.destroy(); else if (d.destroy) d.destroy(); } catch (e){} }
+function libOk(name){ return typeof window[name] !== 'undefined'; }
+function renderDrawings(){
+  var v = $('#v-drawings'); v.innerHTML = '';
+  if (!S.pdfs.length){ v.appendChild(el('div', { class: 'empty', style: 'flex:1' }, [ 'This backup has no PDF drawings. The schematics are only in the EPLAN database.' ])); return; }
+  var sel = el('select', { class: 'pdfsel', id: 'pdf-select', 'aria-label': 'Drawing set' });
+  S.pdfs.forEach(function(p, i){ sel.appendChild(el('option', { value: String(i), text: base(p.entry.name) + (p.newest ? '  (newest)' : '') })); });
+  var meta = el('div', { class: 'pdfmeta', id: 'pdf-meta' });
+  var q = el('input', { class: 'search', type: 'search', id: 'pdf-search', placeholder: 'Search, e.g. -X20, MCB or FUSE', 'aria-label': 'Search drawings' });
+  var hitsInfo = el('div', { class: 'pdfmeta', id: 'hits-info' });
+  var dlBtn = el('button', { class: 'btn sm', text: 'Save PDF', onclick: function(){ var p = S.pdfs[+sel.value]; saveBlob(base(p.entry.name), S.arc.read(p.entry).slice()); } });
+  var side = el('aside', { class: 'side' }, [
+    el('div', { class: 'side-sec' }, [ el('label', { for: 'pdf-select', text: 'Drawing set' }), sel, meta, el('div', {}, [ dlBtn ]) ]),
+    el('div', { class: 'side-sec' }, [ el('label', { for: 'pdf-search', text: 'Find in drawings' }), q, hitsInfo ]),
+    el('div', { class: 'side-scroll', id: 'side-scroll' })
+  ]);
+  var tools = el('div', { class: 'vtools' }, [
+    el('button', { class: 'btn sm', id: 'pg-back', title: 'Back to the previous page you were on', disabled: 'disabled', onclick: goBack }, [ '← Back' ]),
+    el('span', { class: 'sep' }),
+    el('button', { class: 'btn sm', title: 'Previous page', onclick: function(){ goPage(curPage() - 1); } }, [ '‹' ]),
+    el('input', { class: 'pgin', id: 'pg-in', 'aria-label': 'Page number', inputmode: 'numeric' }),
+    el('span', { class: 'pdfmeta', id: 'pg-of' }),
+    el('button', { class: 'btn sm', title: 'Next page', onclick: function(){ goPage(curPage() + 1); } }, [ '›' ]),
+    el('span', { class: 'sep' }),
+    el('button', { class: 'btn sm', title: 'Zoom out', onclick: function(){ zoom(pdfState.scale / 1.25); } }, [ '−' ]),
+    el('span', { class: 'zoom', id: 'zoom-v' }),
+    el('button', { class: 'btn sm', title: 'Zoom in', onclick: function(){ zoom(pdfState.scale * 1.25); } }, [ '+' ]),
+    el('button', { class: 'btn sm', onclick: function(){ zoom('fit'); } }, [ 'Fit width' ])
+  ]);
+  var pages = el('div', { class: 'pages', id: 'pages' });
+  v.appendChild(side); v.appendChild(el('div', { class: 'viewer' }, [ tools, pages ]));
+  $('#pg-in').addEventListener('change', function(e){ goPage(parseInt(e.target.value, 10) - 1, true); });
+  pages.addEventListener('scroll', function(){ updatePageNo(); });
+  sel.addEventListener('change', function(){ openPdf(+sel.value); });
+  var qt; q.addEventListener('input', function(){ clearTimeout(qt); qt = setTimeout(function(){ runSearch(q.value); }, 250); });
+  if (!libOk('pdfjsLib')){
+    pages.appendChild(el('div', { class: 'empty' }, [ 'The drawing viewer could not load. Use Save PDF to open the drawings in your own PDF reader.' ]));
+    fillMeta(0); return;
+  }
+  pdfjsLib.GlobalWorkerOptions.workerSrc = 'lib/pdf.worker.min.js';
+  openPdf(0);
+}
+function fillMeta(i){
+  var p = S.pdfs[i], m = $('#pdf-meta'); m.innerHTML = '';
+  if (p.newest) m.appendChild(el('span', { class: 'chip ok', text: 'Newest for this project' }));
+  else if (!p.sameProject) m.appendChild(el('span', { class: 'chip warn', text: p.projectName ? 'From ' + p.projectName : 'Other project' }));
+  else m.appendChild(el('span', { class: 'chip mute', text: 'Older export' }));
+  m.appendChild(el('span', { text: (p.pages ? p.pages + ' pages · ' : '') + 'exported ' + fmtDate(p.created || p.entry.mtime) + (p.author ? ' by ' + p.author : '') }));
+}
+function openPdf(i){
+  fillMeta(i);
+  if (!libOk('pdfjsLib')) return;
+  var pages = $('#pages'); pages.innerHTML = ''; pages.appendChild(el('div', { class: 'empty', text: 'Opening drawings…' }));
+  killDoc();
+  if (pdfState.obs) pdfState.obs.disconnect();
+  pdfState = { doc: null, scale: 1, base: [], pageEls: [], text: null, cur: i, history: [], obs: null, rendering: {}, labels: null, pending: pdfState.pending };
+  $('#side-scroll').innerHTML = ''; $('#hits-info').textContent = ''; $('#pg-back').disabled = true;
+  var data = S.arc.read(S.pdfs[i].entry).slice();
+  pdfjsLib.getDocument({ data: data, isEvalSupported: false }).promise.then(function(doc){
+    if (pdfState.cur !== i) return;
+    pdfState.doc = doc;
+    var ps = []; for (var n = 1; n <= doc.numPages; n++) ps.push(doc.getPage(n));
+    return Promise.all([ Promise.all(ps), doc.getPageLabels().catch(function(){ return null; }), doc.getOutline().catch(function(){ return null; }) ]).then(function(r){
+      pdfState.pagesObj = r[0]; pdfState.labels = r[1];
+      pdfState.base = r[0].map(function(p){ var vp = p.getViewport({ scale: 1 }); return [vp.width, vp.height]; });
+      $('#pg-of').textContent = '/ ' + doc.numPages;
+      buildOutline(r[2]);
+      zoom('fit');
+      var q = $('#pdf-search').value; if (q) runSearch(q);
+    });
+  }).catch(function(e){ pages.innerHTML = ''; pages.appendChild(el('div', { class: 'empty', text: 'This PDF could not be displayed (' + e.message + '). Use Save PDF to open it in your own reader.' })); });
+}
+function buildOutline(items){
+  var box = $('#side-scroll'); box.innerHTML = '';
+  if (!items || !items.length){
+    box.appendChild(el('div', { class: 'sec-h', text: 'Pages' }));
+    var ul0 = el('ul', { class: 'outline' });
+    pdfState.base.forEach(function(_, i){ ul0.appendChild(el('li', {}, [ el('button', { onclick: function(){ goPage(i, true); } }, [ 'Page ' + pageName(i) ]) ])); });
+    box.appendChild(ul0); return;
+  }
+  box.appendChild(el('div', { class: 'sec-h', text: 'Bookmarks' }));
+  function mk(list, depth){ var ul = el('ul', { class: 'outline' }); list.forEach(function(it, k){
+      var li;
+      if (it.items && it.items.length){
+        var d = el('details', depth === 0 && k === 0 ? { open: 'open' } : {}, [ el('summary', { class: 'osum', text: it.title + ' (' + it.items.length + ')' }) ]);
+        var filled = false;
+        function fill(){ if (filled) return; filled = true; d.appendChild(mk(it.items, depth + 1)); }
+        if (d.open) fill(); d.addEventListener('toggle', function(){ if (d.open) fill(); });
+        li = el('li', {}, [ d ]);
+      } else li = el('li', {}, [ el('button', { onclick: function(){ pushHistory(); goDest(it.dest); } }, [ it.title ]) ]);
+      ul.appendChild(li); }); return ul; }
+  box.appendChild(mk(items, 0));
+}
+function pageName(i){ var l = pdfState.labels && pdfState.labels[i]; return l && l !== String(i + 1) ? (i + 1) + ' · ' + l : String(i + 1); }
+function zoom(s){
+  var pages = $('#pages'); if (!pdfState.doc) return;
+  var keep = curPage();
+  if (s === 'fit'){ var w = Math.max.apply(null, pdfState.base.map(function(b){ return b[0]; })); s = (pages.clientWidth - 34) / w; }
+  s = Math.max(0.2, Math.min(6, s)); pdfState.scale = s;
+  $('#zoom-v').textContent = Math.round(s * 100) + '%';
+  layoutPages(); goPage(keep, false, true);
+}
+function layoutPages(){
+  var pages = $('#pages'); pages.innerHTML = '';
+  if (pdfState.obs) pdfState.obs.disconnect();
+  pdfState.rendering = {};
+  pdfState.pageEls = pdfState.base.map(function(b, i){
+    var d = el('div', { class: 'page', 'data-i': String(i), style: 'width:' + Math.floor(b[0] * pdfState.scale) + 'px;height:' + Math.floor(b[1] * pdfState.scale) + 'px' });
+    pages.appendChild(d); return d;
+  });
+  pdfState.obs = new IntersectionObserver(function(ents){
+    ents.forEach(function(en){ var i = +en.target.getAttribute('data-i'); if (en.isIntersecting) drawPage(i); else unDraw(i); });
+  }, { root: pages, rootMargin: '800px 0px' });
+  pdfState.pageEls.forEach(function(d){ pdfState.obs.observe(d); });
+}
+function unDraw(i){ var d = pdfState.pageEls[i]; if (!d) return; var t = pdfState.rendering[i]; if (t && t.cancel) t.cancel(); delete pdfState.rendering[i]; d.innerHTML = ''; }
+function drawPage(i){
+  if (pdfState.rendering[i]) return;
+  var d = pdfState.pageEls[i], page = pdfState.pagesObj[i], scale = pdfState.scale;
+  var dpr = Math.min(window.devicePixelRatio || 1, 2);
+  var vp = page.getViewport({ scale: scale });
+  var cv = el('canvas'); var px = Math.min(dpr, 16000000 / (vp.width * vp.height));
+  cv.width = Math.floor(vp.width * px); cv.height = Math.floor(vp.height * px);
+  d.innerHTML = ''; d.appendChild(cv);
+  var task = page.render({ canvasContext: cv.getContext('2d'), viewport: vp, transform: px !== 1 ? [px, 0, 0, px, 0, 0] : null });
+  pdfState.rendering[i] = task;
+  task.promise.then(function(){
+    if (pdfState.scale !== scale || pdfState.rendering[i] !== task) return;
+    return page.getAnnotations({ intent: 'display' }).then(function(anns){
+      anns.forEach(function(a){
+        if (a.subtype !== 'Link' || !(a.dest || a.url)) return;
+        var p1 = apT(vp.transform, a.rect[0], a.rect[1]), p2 = apT(vp.transform, a.rect[2], a.rect[3]), r = [p1[0], p1[1], p2[0], p2[1]], x = Math.min(r[0], r[2]), y = Math.min(r[1], r[3]);
+        var lk = el('a', { class: 'lnk', style: 'left:' + x + 'px;top:' + y + 'px;width:' + Math.abs(r[2] - r[0]) + 'px;height:' + Math.abs(r[3] - r[1]) + 'px', title: a.url ? a.url : 'Go to cross-reference' });
+        if (a.url){ lk.href = a.url; lk.target = '_blank'; lk.rel = 'noopener'; }
+        else lk.addEventListener('click', function(e){ e.preventDefault(); pushHistory(); goDest(a.dest); });
+        d.appendChild(lk);
+      });
+      highlightPage(i);
+    });
+  }).catch(function(e){ if (!e || e.name !== 'RenderingCancelledException') console.warn('page ' + (i + 1) + ': ' + (e && e.message)); });
+}
+function apT(m, x, y){ return [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]]; }
+function mulT(a, b){ return [a[0]*b[0]+a[2]*b[1], a[1]*b[0]+a[3]*b[1], a[0]*b[2]+a[2]*b[3], a[1]*b[2]+a[3]*b[3], a[0]*b[4]+a[2]*b[5]+a[4], a[1]*b[4]+a[3]*b[5]+a[5]]; }
+function goDest(dest){
+  var doc = pdfState.doc; if (!doc || !dest) return;
+  (typeof dest === 'string' ? doc.getDestination(dest) : Promise.resolve(dest)).then(function(ex){
+    if (!ex) return; var ref = ex[0];
+    return (typeof ref === 'object' ? doc.getPageIndex(ref) : Promise.resolve(ref)).then(function(i){ goPage(i, true); });
+  }).catch(function(){});
+}
+function curPage(){
+  var pages = $('#pages'), top = pages.scrollTop + 40, best = 0;
+  for (var i = 0; i < pdfState.pageEls.length; i++){ if (pdfState.pageEls[i].offsetTop <= top) best = i; else break; }
+  return best;
+}
+function updatePageNo(){ var i = curPage(), inp = $('#pg-in'); if (inp && document.activeElement !== inp) inp.value = pdfState.labels && pdfState.labels[i] ? pdfState.labels[i] : String(i + 1); }
+function pushHistory(){ pdfState.history.push(curPage()); $('#pg-back').disabled = false; }
+function goBack(){ var i = pdfState.history.pop(); $('#pg-back').disabled = !pdfState.history.length; if (i != null) goPage(i, true); }
+function goPage(i, flash, instant){
+  if (!pdfState.pageEls.length) return;
+  i = Math.max(0, Math.min(pdfState.pageEls.length - 1, isNaN(i) ? 0 : i));
+  var pages = $('#pages'), d = pdfState.pageEls[i];
+  pages.scrollTop = d.offsetTop - 22;
+  updatePageNo();
+  if (flash){ d.classList.add('flash'); setTimeout(function(){ d.classList.remove('flash'); }, 1200); }
+}
+function getText(){
+  if (pdfState.text) return Promise.resolve(pdfState.text);
+  var doc = pdfState.doc, cur = pdfState.cur, out = [];
+  $('#hits-info').textContent = 'Reading text of ' + doc.numPages + ' pages…';
+  var chain = Promise.resolve();
+  pdfState.pagesObj.forEach(function(p, i){ chain = chain.then(function(){ return p.getTextContent().then(function(tc){ out[i] = tc.items.filter(function(it){ return it.str && it.str.trim(); }); }); }); });
+  return chain.then(function(){ if (pdfState.cur === cur) pdfState.text = out; return out; });
+}
+function runSearch(q){
+  q = q.trim(); pdfState.query = q.toLowerCase();
+  var box = $('#side-scroll'), info = $('#hits-info');
+  pdfState.pageEls.forEach(function(_, i){ highlightPage(i); });
+  if (!q){ info.textContent = ''; buildOutline(null); if (pdfState.doc) pdfState.doc.getOutline().then(buildOutline); return; }
+  if (!pdfState.doc) return;
+  getText().then(function(text){
+    if (pdfState.query !== q.toLowerCase()) return;
+    var hits = [], ql = q.toLowerCase();
+    text.forEach(function(items, i){ items.forEach(function(it){ var s = it.str, k = s.toLowerCase().indexOf(ql); if (k >= 0) hits.push({ i: i, s: s, k: k }); }); });
+    var pagesHit = {}; hits.forEach(function(h){ pagesHit[h.i] = 1; });
+    info.textContent = hits.length ? hits.length + ' matches on ' + Object.keys(pagesHit).length + ' pages' : 'No matches. Text inside pictures cannot be searched.';
+    box.innerHTML = ''; box.appendChild(el('div', { class: 'sec-h', text: 'Results' }));
+    var ul = el('ul', { class: 'hits' });
+    hits.slice(0, 400).forEach(function(h){
+      var s = h.s.length > 60 ? h.s.slice(Math.max(0, h.k - 25), h.k + q.length + 25) : h.s, k = s.toLowerCase().indexOf(ql);
+      var snip = el('span', { class: 'snip', html: esc(s.slice(0, k)) + '<mark>' + esc(s.slice(k, k + q.length)) + '</mark>' + esc(s.slice(k + q.length)) });
+      ul.appendChild(el('li', {}, [ el('button', { onclick: function(){ pushHistory(); goPage(h.i, true); } }, [ el('span', { class: 'pg', text: 'p.' + pageName(h.i) }), snip ]) ]));
+    });
+    if (hits.length > 400) ul.appendChild(el('li', { class: 'pdfmeta', style: 'padding:6px 12px', text: 'Showing the first 400. Make the search more specific.' }));
+    box.appendChild(ul);
+    pdfState.pageEls.forEach(function(_, i){ highlightPage(i); });
+  });
+}
+function highlightPage(i){
+  var d = pdfState.pageEls[i]; if (!d) return;
+  Array.prototype.slice.call(d.querySelectorAll('.hl')).forEach(function(x){ x.remove(); });
+  var q = pdfState.query; if (!q || !pdfState.text || !pdfState.rendering[i]) return;
+  var vp = pdfState.pagesObj[i].getViewport({ scale: pdfState.scale });
+  pdfState.text[i].forEach(function(it){
+    if (it.str.toLowerCase().indexOf(q) < 0) return;
+    var tx = mulT(vp.transform, it.transform), h = Math.hypot(tx[2], tx[3]), ang = Math.atan2(tx[1], tx[0]);
+    var w = it.width * pdfState.scale;
+    var box = el('div', { class: 'hl' });
+    box.style.left = tx[4] + 'px'; box.style.top = (tx[5] - h) + 'px'; box.style.width = Math.max(w, 4) + 'px'; box.style.height = (h * 1.15) + 'px';
+    if (Math.abs(ang) > 0.01){ box.style.transformOrigin = '0 100%'; box.style.transform = 'rotate(' + ang + 'rad)'; }
+    d.appendChild(box);
+  });
+}
+window.addEventListener('resize', function(){ /* keep zoom; user can press Fit width */ });
+
+/* ---------- lists ---------- */
+function renderLists(){
+  var v = $('#v-lists'); v.innerHTML = '';
+  if (!S.lists.length){ v.appendChild(el('div', { class: 'empty', text: 'No spreadsheets or lists are stored in this backup.' })); return; }
+  var sel = el('select', { class: 'pdfsel', id: 'list-select', style: 'max-width:360px', 'aria-label': 'List file' });
+  S.lists.forEach(function(e, i){ sel.appendChild(el('option', { value: String(i), text: e.name.replace(/^DOC\//i, '') })); });
+  var sheets = el('div', { class: 'sheets', id: 'sheet-tabs' });
+  var filt = el('input', { class: 'search', type: 'search', id: 'list-filter', placeholder: 'Filter rows, e.g. E0.3 or BEAD', 'aria-label': 'Filter rows' });
+  var cnt = el('span', { class: 'pdfmeta', id: 'list-count' });
+  var saveOrig = el('button', { class: 'btn sm', text: 'Save original', onclick: function(){ var e = S.lists[+sel.value]; saveBlob(base(e.name), S.arc.read(e).slice()); } });
+  var saveX = el('button', { class: 'btn sm', text: 'Save as .xlsx', onclick: function(){ if (!cur.wb) return; var out = XLSX.write(cur.wb, { bookType: 'xlsx', type: 'array' }); saveBlob(base(S.lists[+sel.value].name).replace(/\.[^.]+$/, '') + '.xlsx', new Uint8Array(out)); } });
+  var tw = el('div', { class: 'tbl-wrap listtbl', id: 'list-table' });
+  v.appendChild(el('div', { class: 'wrap', style: 'max-width:none' }, [
+    el('div', { class: 'listbar' }, [ sel, saveOrig, saveX ]), el('div', { class: 'listbar' }, [ sheets, filt, cnt ]), tw ]));
+  var cur = { wb: null, sheet: null, rows: [] };
+  function loadList(i){
+    tw.innerHTML = ''; sheets.innerHTML = '';
+    if (!libOk('XLSX')){ tw.appendChild(el('div', { class: 'empty', text: 'The spreadsheet reader could not load. Use Save original to open it in Excel.' })); saveX.disabled = true; return; }
+    try { cur.wb = XLSX.read(S.arc.read(S.lists[i]), { type: 'array' }); } catch (e){ tw.appendChild(el('div', { class: 'empty', text: 'This file could not be read (' + e.message + ').' })); return; }
+    var names = cur.wb.SheetNames.filter(function(n){ var r = cur.wb.Sheets[n]['!ref']; return !!r; });
+    names.forEach(function(n, k){ sheets.appendChild(el('button', { 'aria-pressed': k === 0 ? 'true' : 'false', onclick: function(ev){ Array.prototype.forEach.call(sheets.children, function(b){ b.setAttribute('aria-pressed', 'false'); }); ev.currentTarget.setAttribute('aria-pressed', 'true'); loadSheet(n); } }, [ n ])); });
+    if (names.length) loadSheet(names[0]); else tw.appendChild(el('div', { class: 'empty', text: 'All sheets are empty.' }));
+  }
+  function loadSheet(n){
+    var rows = XLSX.utils.sheet_to_json(cur.wb.Sheets[n], { header: 1, raw: false, defval: '' });
+    var w = rows.reduce(function(m, r){ return Math.max(m, r.length); }, 0);
+    // drop fully empty trailing columns
+    while (w > 0 && rows.every(function(r){ return !String(r[w - 1] || '').trim(); })) w--;
+    cur.rows = rows.filter(function(r){ return r.some(function(c){ return String(c).trim(); }); }); cur.w = w; draw();
+  }
+  function draw(){
+    var q = filt.value.trim().toLowerCase(), tb = el('tbody'), shown = 0;
+    var head = el('tr', {}, [ el('th', { class: 'num', text: '#' }) ]);
+    for (var c = 0; c < cur.w; c++) head.appendChild(el('th', { text: XLSX.utils.encode_col(c) }));
+    cur.rows.forEach(function(r, ri){
+      if (q && r.join(' ').toLowerCase().indexOf(q) < 0) return; shown++;
+      var tr = el('tr', {}, [ el('td', { class: 'num', text: String(ri + 1) }) ]);
+      for (var c = 0; c < cur.w; c++) tr.appendChild(el('td', { text: String(r[c] == null ? '' : r[c]).replace(/¶/g, ' ') }));
+      tb.appendChild(tr);
+    });
+    tw.innerHTML = ''; tw.appendChild(el('table', { class: 't' }, [ el('thead', {}, [ head ]), tb ]));
+    cnt.textContent = (q ? shown + ' of ' : '') + cur.rows.length + ' rows';
+  }
+  filt.addEventListener('input', draw);
+  sel.addEventListener('change', function(){ loadList(+sel.value); });
+  loadList(0);
+}
+
+/* ---------- images ---------- */
+var MIME = { bmp: 'image/bmp', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml' };
+function renderImages(){
+  var v = $('#v-images'); v.innerHTML = '';
+  if (!S.images.length){ v.appendChild(el('div', { class: 'empty', text: 'No images are stored in this backup.' })); return; }
+  var grid = el('div', { class: 'imggrid' });
+  var lazy = new IntersectionObserver(function(ents){ ents.forEach(function(en){ if (!en.isIntersecting) return; lazy.unobserve(en.target); var e = S.images[+en.target.getAttribute('data-i')]; en.target.appendChild(el('img', { src: blobUrl(e, MIME[ext(e.name)]), alt: base(e.name), loading: 'lazy' })); }); }, { root: v, rootMargin: '300px' });
+  S.images.forEach(function(e, i){
+    var th = el('div', { class: 'th', 'data-i': String(i) });
+    grid.appendChild(el('button', { class: 'imgcard', title: base(e.name), onclick: function(){ lightbox(i); } }, [ th, el('span', { class: 'cap', text: base(e.name) }) ]));
+    lazy.observe(th);
+  });
+  v.appendChild(el('div', { class: 'wrap', style: 'max-width:none' }, [ el('p', { class: 'note', text: S.images.length + ' pictures used on drawing pages. Click one to enlarge or save it.' }), grid ]));
+}
+function lightbox(i){
+  var e = S.images[i], url = blobUrl(e, MIME[ext(e.name)]);
+  var lb = el('div', { class: 'lightbox', role: 'dialog', 'aria-label': base(e.name) });
+  function close(){ lb.remove(); document.removeEventListener('keydown', key); }
+  function key(ev){ if (ev.key === 'Escape') close(); if (ev.key === 'ArrowRight' && i < S.images.length - 1){ close(); lightbox(i + 1); } if (ev.key === 'ArrowLeft' && i > 0){ close(); lightbox(i - 1); } }
+  var save = el('button', { class: 'btn sm', text: 'Save image', onclick: function(){ saveImage(e); } });
+  lb.appendChild(el('div', { class: 'lb-top' }, [ el('span', { text: (i + 1) + ' / ' + S.images.length + '  ' + base(e.name) + '  ·  ' + fmtSize(e.size) }), el('span', { style: 'display:flex;gap:8px' }, [ save, el('button', { class: 'btn sm', text: 'Close', onclick: close }) ]) ]));
+  lb.appendChild(el('div', { class: 'lb-img', onclick: function(ev){ if (ev.target === ev.currentTarget) close(); } }, [ el('img', { src: url, alt: base(e.name) }) ]));
+  document.body.appendChild(lb); document.addEventListener('keydown', key); save.focus();
+}
+function saveImage(e){
+  var x = ext(e.name);
+  if (SAVE_OK.indexOf(x) >= 0 || !inViewer) return saveBlob(base(e.name), S.arc.read(e).slice());
+  // BMP and similar: convert to PNG so it can be saved from this view
+  var img = new Image(); img.onload = function(){ var c = el('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight; c.getContext('2d').drawImage(img, 0, 0); c.toBlob(function(b){ saveBlob(base(e.name).replace(/\.[^.]+$/, '') + '.png', b); }, 'image/png'); };
+  img.src = blobUrl(e, MIME[x]);
+}
+
+/* ---------- all files ---------- */
+function renderFiles(){
+  var v = $('#v-files'); v.innerHTML = '';
+  var filt = el('input', { class: 'search', type: 'search', id: 'file-filter', placeholder: 'Filter by file name', 'aria-label': 'Filter files', style: 'max-width:360px' });
+  var holder = el('div', { style: 'display:flex;flex-direction:column;gap:20px' });
+  v.appendChild(el('div', { class: 'wrap' }, [ el('div', { class: 'listbar' }, [ filt, el('span', { class: 'pdfmeta', text: S.files.length + ' files · ' + fmtSize(S.files.reduce(function(s, e){ return s + e.size; }, 0)) + ' unpacked' }) ]), holder ]));
+  function draw(){
+    var q = filt.value.trim().toLowerCase(); holder.innerHTML = '';
+    GROUPS.forEach(function(g){
+      var list = S.files.filter(function(e){ return e.cat === g.id && (!q || e.name.toLowerCase().indexOf(q) >= 0); });
+      if (!list.length) return;
+      var tb = el('tbody');
+      list.forEach(function(e){
+        tb.appendChild(el('tr', {}, [ el('td', { class: 'mono', text: e.name }), el('td', { class: 'num', text: fmtSize(e.size) }), el('td', { class: 'num', text: e.mtime ? fmtDate(e.mtime) : '' }),
+          el('td', {}, [ el('button', { class: 'btn sm', text: 'Save', onclick: function(){ saveBlob(base(e.name), S.arc.read(e).slice()); } }) ]) ]));
+      });
+      var needs = ['db','symbols','fctdef','settings'].indexOf(g.id) >= 0;
+      var tbl = el('div', { class: 'tbl-wrap' }, [ el('table', { class: 't' }, [ el('thead', {}, [ el('tr', {}, [ el('th', { text: 'File' }), el('th', { class: 'num', text: 'Size' }), el('th', { class: 'num', text: 'Modified' }), el('th', { text: '' }) ]) ]), tb ]) ]);
+      var sec = g.open || q ? el('div', {}, [ tbl ]) : el('details', {}, [ el('summary', { style: 'cursor:pointer;font-size:13px;color:var(--muted)', text: 'Show ' + list.length + ' files' }), el('div', { style: 'margin-top:8px' }, [ tbl ]) ]);
+      holder.appendChild(el('div', { class: 'fgroup' }, [ el('h3', {}, [ g.label, el('span', { class: 'chip mute', text: String(list.length) }), needs ? el('span', { class: 'chip warn', text: 'Needs EPLAN' }) : null ]), g.hint ? el('p', { text: g.hint }) : null, sec ]));
+    });
+    if (!holder.children.length) holder.appendChild(el('div', { class: 'empty', text: 'No files match.' }));
+  }
+  filt.addEventListener('input', draw); draw();
+}
+
+/* ---------- zip all ---------- */
+$('#btn-zip').addEventListener('click', function(){
+  if (!S) return;
+  var list = [], files = S.files, i = 0;
+  busy('Unpacking files… 0%').then(function step(){
+    var t0 = Date.now();
+    while (i < files.length && Date.now() - t0 < 120){ var e = files[i++]; list.push({ name: S.projectName + '/' + e.name, data: S.arc.read(e), mtime: e.mtime }); }
+    if (i < files.length){ $('#busy-msg').textContent = 'Unpacking files… ' + Math.round(i / files.length * 100) + '%'; return tick().then(step); }
+    $('#busy-msg').textContent = 'Building zip…';
+    return tick().then(function(){ var z = zipFiles(list); done(); return saveBlob(S.projectName + '.zip', z); });
+  }).catch(function(e){ done(); toast('Could not build the zip: ' + e.message); });
+});
+
+window.__zw1 = { loadFiles: loadFiles, state: function(){ return S; } };
+})();
+
+</script>
+
+</body>
+</html>
